@@ -122,6 +122,13 @@
             <version>1.5.19</version>
             <scope>test</scope>
         </dependency>
+        <!-- PDF inspection in tests (raster vs vector assertions) -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.8</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
