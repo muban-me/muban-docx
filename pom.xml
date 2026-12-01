@@ -7,7 +7,7 @@
 
     <groupId>me.muban</groupId>
     <artifactId>muban-docx</artifactId>
-    <version>1.10.0</version>
+    <version>1.11.0</version>
     <packaging>jar</packaging>
 
     <name>muban-docx</name>
@@ -120,6 +120,13 @@
             <groupId>ch.qos.logback</groupId>
             <artifactId>logback-classic</artifactId>
             <version>1.5.19</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- PDF inspection in tests (raster vs vector assertions) -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.8</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

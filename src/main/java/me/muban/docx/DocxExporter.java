@@ -320,8 +320,14 @@ public class DocxExporter {
 
         prepareFontMapperForFo(wordPackage);
 
+        // Word stores inserted SVG pictures as mc:AlternateContent with a raster
+        // fallback that docx4j reads by default; point the blip at the SVG part so
+        // FOP/Batik renders it as vector graphics (no-op when there is no SVG).
+        SvgImageSupport.promoteSvgBlips(wordPackage);
+
         FOSettings foSettings = Docx4J.createFOSettings();
         foSettings.setApacheFopMime("application/pdf");
+        foSettings.setImageHandler(new SvgImageSupport.SvgImageHandler(foSettings.getImageDirPath()));
 
         try (OutputStream os = new FileOutputStream(outputPath)) {
             foSettings.setOpcPackage(wordPackage);

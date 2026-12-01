@@ -7,6 +7,23 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.11.0] — 2026-12-02
+
+### Added
+
+- **SVG pictures reach the PDF as vectors.** Word 2016+ stores an inserted SVG as
+  `mc:AlternateContent`: a `mc:Choice` branch whose `a:blip` carries an `asvg:svgBlip`
+  extension pointing at the SVG, and a `mc:Fallback` branch holding a raster PNG. docx4j
+  reads the plain `a:blip` — the fallback — so the PDF only ever got the bitmap, and as the
+  package has no part class for `image/svg+xml` the SVG was loaded as a `DefaultXmlPart`,
+  which `AbstractWordXmlPicture` rejects as an invalid part type before it reaches the image
+  handler. `SvgImageSupport` closes both gaps: it rewrites the blip reference to the SVG
+  relationship, re-exposes the SVG part as a `BinaryPart` (bytes recovered from the DOM
+  docx4j already parsed, since the part keeps none of its own), and renders through a
+  `FOConversionImageHandler` that stores the picture as a `.svg` file for FOP to draw with
+  Batik. Documents without SVG are untouched — no part is replaced and no blip rewritten.
+  Public API is unchanged.
+
 ## [1.10.0] — 2026-12-01
 
 ### Added
