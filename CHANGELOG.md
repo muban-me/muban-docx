@@ -7,6 +7,20 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.10.0] — 2026-12-01
+
+### Added
+
+- **Date arithmetic on the `#fmt` helper.** `DocxFormatHelper.toDate(Object)` returns a real
+  `LocalDate` from any value `#fmt.date` accepts (`TemporalAccessor`, `java.util.Date`, ISO-8601 and
+  the legacy string shapes), so the rest of `java.time` becomes reachable through ordinary method
+  calls: `#{let due = #fmt.toDate(issue_date).plusDays(14)}`. `DocxFormatHelper.daysBetween(a, b)`
+  returns the whole-day distance, positive when `b` is later. The second method exists because the
+  obvious spelling is a trap: `toDate(a).until(toDate(b))` yields a `Period` whose `getDays()` is
+  only the day component (2026-01-10 to 2026-03-05 gives 23, not 54). Unlike `#fmt.date`, both
+  methods fail loudly — an unparseable value leaves the expression unresolved so the `${#name}`
+  placeholder stays visible instead of turning into an empty cell.
+
 ## [1.9.0] — 2026-11-24
 
 ### Added

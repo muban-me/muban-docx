@@ -10,7 +10,7 @@ via docx4j + Apache FOP.
 | --- | --- |
 | **SpEL expressions** | `${name}`, `${price * qty}`, `${price > 1000 ? 'Premium' : 'Standard'}` — powered by Spring Expression Language with a sandboxed evaluator |
 | **Template variables** | `#{let name = expr}` declarations, referenced as `${#name}` and in `#{if}` conditions — the DOCX counterpart of JasperReports report variables |
-| **Formatting helper** | `#fmt.date` and `#fmt.number` — date and number patterns live in the template instead of the input data |
+| **Formatting helper** | `#fmt.date`, `#fmt.number`, `#fmt.toDate` and `#fmt.daysBetween` — date and number patterns, plus date arithmetic, live in the template instead of the input data |
 | **Rich text values** | `${html:footer}` renders a whitelisted HTML subset (`<br>`, `<b>`, `<i>`, `<u>`, `<sup>`, `<sub>`, entities) as Word runs — for HTML fragments coming from a CMS or rules engine |
 | **Conditional blocks** | `#{if expr}` / `#{elseif expr}` / `#{else}` / `#{fi}` — paragraph-level branches with boolean coercion, nesting supported |
 | **Table row replication** | Automatically clone template rows for array data (`${items.name}`) |
@@ -155,6 +155,32 @@ Amount: ${#fmt.number(outstanding_amount, '#,##0.00')}.
 The locale passed to the engine decides month names and separators. `MMMM` follows the
 format-wide form and `LLLL` the stand-alone form; the difference matters for languages that inflect
 month names (Slavic ones, for instance).
+
+#### Dates you can compute with
+
+Formatting alone cannot express "due in 14 days" or "N days overdue". `#fmt.toDate` returns a real
+`LocalDate`, so the rest of the `java.time` API is reachable through ordinary method calls:
+
+```text
+#{let due = #fmt.toDate(issue_date).plusDays(14)}
+#{let days_late = #fmt.daysBetween(due_date, document_date)}
+
+Payment is due by ${#fmt.date(#due, 'dd.MM.yyyy')} — ${#days_late} days from now.
+```
+
+| Call | Returns |
+| --- | --- |
+| `#fmt.toDate(x)` | a `LocalDate` — accepts the same inputs as `#fmt.date` |
+| `#fmt.daysBetween(a, b)` | whole days, positive when `b` is later than `a` |
+
+`daysBetween` exists because the obvious spelling is wrong: `toDate(a).until(toDate(b))` returns a
+`Period`, and its `getDays()` reports only the day component — for 2026-01-10 to 2026-03-05 that
+yields 23, not 54.
+
+Both methods **fail loudly** on an unparseable value: the expression stays unresolved and the
+placeholder remains visible in the document, so a bad date never turns into an empty cell. This is
+deliberately different from `#fmt.date`, which returns the original text and logs a warning —
+formatting is cosmetic, arithmetic is not.
 
 - The input may be a `LocalDate` / `LocalDateTime`, a `java.util.Date`, or a string. ISO-8601 is
   the expected string form; `dd.MM.yyyy`, `dd-MM-yyyy`, `dd/MM/yyyy` and `yyyy-MM-dd HH:mm[:ss]`

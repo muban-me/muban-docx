@@ -7,10 +7,13 @@ import java.math.BigDecimal;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.text.SimpleDateFormat;
+import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAccessor;
 import java.util.Date;
 import java.util.Locale;
@@ -43,6 +46,15 @@ import java.util.Locale;
  * <pre>{@code
  * ${#fmt.number(debt_total_amount, '#,##0.00')}  → 1 234,50   (pl_PL)
  * }</pre>
+ *
+ * <p><b>Date arithmetic:</b>
+ * <pre>{@code
+ * #{let due = #fmt.toDate(issue_date).plusDays(14)}   → a LocalDate the template can format
+ * #{let late = #fmt.daysBetween(due_date, document_date)}   → whole days, not a Period component
+ * }</pre>
+ * Formatting cannot express "due in 14 days" or "N days overdue", and the sandbox gives a
+ * template no way to build a temporal object on its own. {@link #toDate(Object)} is the single
+ * door to {@link LocalDate}; its public API then covers everything else.
  *
  * <p><b>Scope.</b> This helper is deliberately domain-neutral: it knows patterns and locales, not
  * business vocabulary. Anything that needs a dictionary — amounts in words, month names in the
@@ -191,6 +203,80 @@ public final class DocxFormatHelper {
      */
     public String number(Object value) {
         return number(value, DEFAULT_NUMBER_PATTERN);
+    }
+
+    /**
+     * Parse a date value into a {@link LocalDate} so that a template can compute with it.
+     *
+     * <p>Formatting alone cannot express the two most common date needs in a document — "due in
+     * 14 days" and "N days overdue". The sandbox forbids {@code T(...)} and constructors, so a
+     * template cannot obtain a temporal object of its own; this method is the single door to
+     * {@link LocalDate}, and that type's public API then covers the rest:
+     *
+     * <pre>{@code
+     * #{let due  = #fmt.toDate(issue_date).plusDays(14)}
+     * #{let last = #fmt.toDate(issue_date).withDayOfMonth(
+     *                      #fmt.toDate(issue_date).lengthOfMonth())}
+     * Payment is due by ${#fmt.date(#due, 'dd.MM.yyyy')}.
+     * }</pre>
+     *
+     * <p>Accepted inputs are the same as {@link #date(Object, String)} — a {@link TemporalAccessor},
+     * a {@link Date}, or a string in ISO-8601 or one of the legacy shapes. A {@link LocalDateTime}
+     * and an {@link OffsetDateTime} are narrowed to their local date.
+     *
+     * <p><b>Unlike {@link #date(Object, String)}, this method fails loudly.</b> An unparseable
+     * value throws {@link IllegalArgumentException} carrying the offending value; the evaluator
+     * turns that into an unresolved expression, so {@code ${#name}} stays visible in the output
+     * instead of rendering an empty cell. Formatting is cosmetic, arithmetic is not.
+     *
+     * @param value the value to parse: {@link TemporalAccessor}, {@link Date}, or a string
+     * @return the parsed date, never {@code null}
+     * @throws IllegalArgumentException when the value cannot be parsed as a date
+     */
+    public LocalDate toDate(Object value) {
+        if (value == null) {
+            throw new IllegalArgumentException("Cannot convert null to a date");
+        }
+        if (value instanceof Date date) {
+            // Same zone as date(): converting through Instant in another zone would shift the day.
+            return date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+        }
+        TemporalAccessor temporal = toTemporal(value);
+        if (temporal == null) {
+            throw new IllegalArgumentException("Cannot parse '" + value + "' as a date");
+        }
+        if (temporal instanceof LocalDate localDate) {
+            return localDate;
+        }
+        try {
+            return LocalDate.from(temporal);
+        } catch (DateTimeException e) {
+            throw new IllegalArgumentException(
+                    "Cannot use '" + value + "' as a date: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Whole days between two dates, positive when {@code to} is later than {@code from}.
+     *
+     * <p>Exists because the obvious template spelling produces a wrong answer.
+     * {@code toDate(a).until(toDate(b))} returns a {@link java.time.Period}, and its
+     * {@code getDays()} reports only the day component: for 2026-01-10 to 2026-03-05 it yields 23,
+     * not 54. This method returns the total.
+     *
+     * <pre>{@code
+     * #{let days_late = #fmt.daysBetween(due_date, document_date)}
+     * Your payment is ${#days_late} days overdue.
+     * }</pre>
+     *
+     * @param from the earlier date
+     * @param to   the later date
+     * @return the number of whole days; negative when {@code to} is earlier
+     * @throws IllegalArgumentException when either value cannot be parsed as a date
+     * @throws ArithmeticException      when the result does not fit in an {@code int}
+     */
+    public Integer daysBetween(Object from, Object to) {
+        return Math.toIntExact(ChronoUnit.DAYS.between(toDate(from), toDate(to)));
     }
 
     // ==================== CONVERSION ====================

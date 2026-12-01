@@ -7,11 +7,13 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.Date;
 import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Tests for {@link DocxFormatHelper} — the {@code #fmt} helper injected into the SpEL context.
@@ -181,6 +183,122 @@ class DocxFormatHelperTest {
         void invalidPattern() {
             assertThat(format.number(new BigDecimal("12.5"), "0.00.00"))
                     .isEqualTo("12.5");
+        }
+    }
+
+    // ==================== DATE ARITHMETIC ====================
+
+    @Nested
+    class DateArithmeticTests {
+
+        @Test
+        @DisplayName("toDate keeps a LocalDate as is")
+        void toDateFromLocalDate() {
+            assertThat(format.toDate(LocalDate.of(2026, 1, 10))).isEqualTo(LocalDate.of(2026, 1, 10));
+        }
+
+        @Test
+        @DisplayName("toDate narrows a LocalDateTime to its date")
+        void toDateFromLocalDateTime() {
+            assertThat(format.toDate(LocalDateTime.of(2026, 1, 10, 15, 30)))
+                    .isEqualTo(LocalDate.of(2026, 1, 10));
+        }
+
+        @Test
+        @DisplayName("toDate parses an ISO date string")
+        void toDateFromIsoString() {
+            assertThat(format.toDate("2026-01-10")).isEqualTo(LocalDate.of(2026, 1, 10));
+        }
+
+        @Test
+        @DisplayName("toDate parses an offset date-time string")
+        void toDateFromOffsetString() {
+            assertThat(format.toDate("2026-01-10T15:30:00+01:00"))
+                    .isEqualTo(LocalDate.of(2026, 1, 10));
+        }
+
+        @Test
+        @DisplayName("toDate accepts a legacy dd.MM.yyyy string")
+        void toDateFromLegacyString() {
+            assertThat(format.toDate("10.01.2026")).isEqualTo(LocalDate.of(2026, 1, 10));
+        }
+
+        @Test
+        @DisplayName("toDate accepts java.util.Date")
+        void toDateFromUtilDate() {
+            Date date = Date.from(
+                    LocalDate.of(2026, 1, 10).atStartOfDay(ZoneId.systemDefault()).toInstant());
+            assertThat(format.toDate(date)).isEqualTo(LocalDate.of(2026, 1, 10));
+        }
+
+        @Test
+        @DisplayName("toDate rejects null")
+        void toDateRejectsNull() {
+            assertThatThrownBy(() -> format.toDate(null))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("null");
+        }
+
+        @Test
+        @DisplayName("toDate rejects an unparseable value and names it")
+        void toDateRejectsGarbage() {
+            assertThatThrownBy(() -> format.toDate("not-a-date"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("not-a-date");
+        }
+
+        @Test
+        @DisplayName("toDate rejects a value that carries no date")
+        void toDateRejectsLocalTime() {
+            assertThatThrownBy(() -> format.toDate(LocalTime.of(15, 30)))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        @DisplayName("daysBetween counts whole days")
+        void daysBetweenCountsDays() {
+            assertThat(format.daysBetween("2026-01-10", "2026-03-05")).isEqualTo(54);
+        }
+
+        @Test
+        @DisplayName("daysBetween is negative when the second date is earlier")
+        void daysBetweenNegative() {
+            assertThat(format.daysBetween("2026-03-05", "2026-01-10")).isEqualTo(-54);
+        }
+
+        @Test
+        @DisplayName("daysBetween returns zero for the same day")
+        void daysBetweenSameDay() {
+            assertThat(format.daysBetween("2026-01-10", "2026-01-10")).isZero();
+        }
+
+        @Test
+        @DisplayName("daysBetween counts the leap day")
+        void daysBetweenLeapDay() {
+            assertThat(format.daysBetween("2024-02-28", "2024-03-01")).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("daysBetween accepts mixed input types")
+        void daysBetweenMixedTypes() {
+            assertThat(format.daysBetween(LocalDate.of(2026, 1, 10), "2026-03-05")).isEqualTo(54);
+        }
+
+        @Test
+        @DisplayName("daysBetween fails loudly on an unparseable date")
+        void daysBetweenRejectsGarbage() {
+            assertThatThrownBy(() -> format.daysBetween("not-a-date", "2026-03-05"))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        @DisplayName("a Period reports only the day component — that is why daysBetween exists")
+        void periodWouldReportOnlyTheDayComponent() {
+            LocalDate from = LocalDate.of(2026, 1, 10);
+            LocalDate to = LocalDate.of(2026, 3, 5);
+
+            assertThat(from.until(to).getDays()).isEqualTo(23);
+            assertThat(format.daysBetween(from, to)).isEqualTo(54);
         }
     }
 

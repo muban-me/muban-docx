@@ -237,6 +237,57 @@ class MubanDocxEngineVariablesTest {
         return table;
     }
 
+    // ==================== DATE ARITHMETIC ====================
+
+    @Nested
+    @DisplayName("date arithmetic in declarations")
+    class DateArithmetic {
+
+        @Test
+        @DisplayName("a date offset in a declaration is formatted downstream")
+        void dueDateFromOffset() throws Exception {
+            WordprocessingMLPackage docx = createDocx(
+                    "#{let due = #fmt.toDate(document_date).plusDays(14)}",
+                    "Termin: ${#fmt.date(#due, 'dd.MM.yyyy')}.");
+
+            List<String> texts = processAndRead(docx, Map.of("document_date", "2026-11-23"));
+
+            assertThat(texts).containsExactly("Termin: 07.12.2026.");
+        }
+
+        @Test
+        @DisplayName("days between two dates are counted in the declaration")
+        void daysBetweenInDeclaration() throws Exception {
+            WordprocessingMLPackage docx = createDocx(
+                    "#{let days_late = #fmt.daysBetween(due_date, document_date)}",
+                    "Opóźnienie: ${#days_late} dni.");
+
+            Map<String, Object> context = new LinkedHashMap<>();
+            context.put("due_date", "2026-11-01");
+            context.put("document_date", "2026-11-23");
+
+            List<String> texts = processAndRead(docx, context);
+
+            assertThat(texts).containsExactly("Opóźnienie: 22 dni.");
+        }
+
+        @Test
+        @DisplayName("an unparseable date leaves the variable visible instead of rendering blank")
+        void unparseableDateStaysVisible() throws Exception {
+            WordprocessingMLPackage docx = createDocx(
+                    "#{let days_late = #fmt.daysBetween(bad_date, document_date)}",
+                    "Opóźnienie: ${#days_late} dni.");
+
+            Map<String, Object> context = new LinkedHashMap<>();
+            context.put("bad_date", "not-a-date");
+            context.put("document_date", "2026-11-23");
+
+            List<String> texts = processAndRead(docx, context);
+
+            assertThat(texts).containsExactly("Opóźnienie: ${#days_late} dni.");
+        }
+    }
+
     private static List<String> rowTexts(Tbl table) {
         List<String> rows = new ArrayList<>();
         for (Object rowObj : table.getContent()) {
